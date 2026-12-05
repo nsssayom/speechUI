@@ -1,0 +1,142 @@
+/** The speech request: what the form holds, the /v1/audio/speech body it becomes, and the same call as curl. */
+
+export type VoiceKind = 'builtin' | 'saved' | 'describe' | 'clone';
+export interface Clip { b64: string; name: string; secs: number }
+export interface SavedVoice {
+  id: string;
+  name: string;
+  type: 'clone' | 'design';
+  prompt: string;
+  transcript: string;
+  language: string;
+  secs: number;
+  created_at: number;
+}
+export type ParamKey = 'speed' | 'temperature' | 'top_p' | 'top_k' | 'repetition_penalty' | 'max_tokens' | 'cfg_scale' | 'ddpm_steps';
+export interface SpeechForm {
+  text: string;
+  model: string;
+  kind: VoiceKind;
+  voice: string;
+  saved: string;
+  describe: string;
+  clip: Clip | null;
+  transcript: string;
+  style: string;
+  language: string;
+  format: string;
+  stream: boolean;
+  params: Partial<Record<ParamKey, number>>;
+}
+
+export const FORMATS = [
+  { id: 'mp3', label: 'MP3', mime: 'audio/mpeg', ext: 'mp3' },
+  { id: 'wav', label: 'WAV', mime: 'audio/wav', ext: 'wav' },
+  { id: 'opus', label: 'Opus', mime: 'audio/ogg', ext: 'ogg' },
+  { id: 'aac', label: 'AAC', mime: 'audio/aac', ext: 'aac' },
+  { id: 'flac', label: 'FLAC', mime: 'audio/flac', ext: 'flac' },
+  { id: 'pcm', label: 'PCM', mime: 'audio/pcm', ext: 'pcm' },
+] as const;
+
+/** Codes the request may name; "" leaves it to the model (most read the text's language themselves). */
+export const LANGUAGES = [
+  ['', 'Automatic'], ['en', 'English'], ['zh', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean'], ['de', 'German'], ['fr', 'French'],
+  ['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['ru', 'Russian'], ['ar', 'Arabic'], ['hi', 'Hindi'], ['bn', 'Bengali'],
+  ['nl', 'Dutch'], ['pl', 'Polish'], ['tr', 'Turkish'], ['uk', 'Ukrainian'], ['vi', 'Vietnamese'], ['id', 'Indonesian'], ['th', 'Thai'],
+] as const;
+
+/** Generation settings. Unset means the model's own default; a model that has no such setting ignores it. */
+/** `start` only places the slider: nothing is sent until it is moved. */
+export const PARAMS: { key: ParamKey; label: string; min: number; max: number; step: number; start: number; hint: string }[] = [
+  { key: 'speed', label: 'Speed', min: 0.25, max: 4, step: 0.05, start: 1, hint: 'How fast it talks. Some models ignore it.' },
+  { key: 'temperature', label: 'Temperature', min: 0, max: 2, step: 0.05, start: 0.7, hint: 'Higher varies the delivery more from take to take.' },
+  { key: 'top_p', label: 'Top P', min: 0, max: 1, step: 0.01, start: 1, hint: 'Samples only from the likeliest sounds that add up to this share.' },
+  { key: 'top_k', label: 'Top K', min: 1, max: 200, step: 1, start: 50, hint: 'Samples only from this many of the likeliest sounds.' },
+  { key: 'repetition_penalty', label: 'Repetition penalty', min: 1, max: 2, step: 0.01, start: 1, hint: 'Above 1 discourages stuck, repeated sounds.' },
+  { key: 'max_tokens', label: 'Length cap', min: 50, max: 4000, step: 50, start: 1000, hint: 'Most audio steps for each piece of the text.' },
+  { key: 'cfg_scale', label: 'Guidance', min: 0, max: 10, step: 0.5, start: 2, hint: 'How closely it follows the text and the voice (diffusion models).' },
+  { key: 'ddpm_steps', label: 'Steps', min: 1, max: 100, step: 1, start: 10, hint: 'Refinement steps per sound (diffusion models): more is slower.' },
+];
+
+export function blankForm(): SpeechForm {
+  return { text: '', model: '', kind: 'builtin', voice: '', saved: '', describe: '', clip: null, transcript: '', style: '', language: '',
+           format: 'mp3', stream: false, params: {} };
+}
+
+/** English voices first (US_/UK_/en- names), then the rest. */
+export function groupVoices(voices: string[]): { label: string; voices: string[] }[] {
+  const en = voices.filter((v) => /^(US|UK|en)[_-]|^(af|am|bf|bm)_/i.test(v));
+  const other = voices.filter((v) => !en.includes(v));
+  if (!en.length) return other.length ? [{ label: 'Voices', voices: other }] : [];
+  return [{ label: 'English', voices: en }, { label: 'Other languages', voices: other }].filter((g) => g.voices.length);
+}
+export const voiceLabel = (v: string) => v.replace(/_/g, ' ');
+
+/** True when the stream can play while it is made: only WAV arrives in pieces a browser can play. */
+export const canStream = (f: SpeechForm) => f.format === 'wav';
+
+/** The request body, or an Error saying what is missing. */
+export function buildRequest(f: SpeechForm, maxChars = 4096): Record<string, unknown> {
+  if (!f.text.trim()) throw new Error('Write something to say.');
+  if (f.text.length > maxChars) throw new Error(`That is ${f.text.length.toLocaleString()} characters; the limit is ${maxChars.toLocaleString()}.`);
+  if (!f.model) throw new Error('Choose a speech model.');
+  const r: Record<string, unknown> = { model: f.model, input: f.text };
+  const style = f.style.trim();
+  if (f.kind === 'builtin') {
+    if (f.voice) r.voice = f.voice;
+    if (style) r.instructions = style;
+  } else if (f.kind === 'saved') {
+    if (!f.saved) throw new Error('Choose a saved voice.');
+    r.voice = { id: f.saved };
+    if (style) r.instructions = style;
+  } else if (f.kind === 'describe') {
+    if (!f.describe.trim()) throw new Error('Describe the voice you want.');
+    r.instructions = [f.describe.trim(), style].filter(Boolean).join(' ');
+  } else {
+    if (!f.clip) throw new Error('Add a clip of the voice to clone.');
+    if (!f.transcript.trim()) throw new Error('Add what the clip says: the model needs it to clone the voice.');
+    r.ref_audio = f.clip.b64;
+    r.ref_text = f.transcript.trim();
+    if (style) r.instructions = style;
+  }
+  if (f.language) r.language = f.language;
+  r.response_format = f.format;
+  if (f.stream && canStream(f)) r.stream = true;
+  for (const p of PARAMS) {
+    const v = f.params[p.key];
+    if (v != null && Number.isFinite(v)) r[p.key] = v;
+  }
+  return r;
+}
+
+/** The same request as a curl command against an OpenAI-style API. A saved voice is spelled out as the fields it stands for:
+ *  the API itself does not know this app's saved voices. */
+export function curlFor(req: Record<string, unknown>, baseUrl: string, saved?: SavedVoice | null): string {
+  const shown: Record<string, unknown> = { ...req };
+  if (shown.ref_audio) shown.ref_audio = '<the clip as base64>';
+  if (saved && typeof shown.voice === 'object') {
+    delete shown.voice;
+    if (saved.type === 'clone') {
+      shown.ref_audio = `<${saved.name}'s sample as base64>`;
+      shown.ref_text = saved.transcript;
+    }
+    const style = [saved.prompt, typeof req.instructions === 'string' ? req.instructions : ''].filter(Boolean).join(' ');
+    if (style) shown.instructions = style;
+    else delete shown.instructions;
+    if (saved.language && !shown.language) shown.language = saved.language;
+  }
+  const ext = FORMATS.find((x) => x.id === req.response_format)?.ext ?? 'mp3';
+  const body = JSON.stringify(shown, null, 2).replace(/'/g, "'\\''");
+  return `curl ${baseUrl.replace(/\/$/, '')}/audio/speech \\\n  -H "Authorization: Bearer $API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -o speech.${ext} \\\n  -d '${body}'`;
+}
+
+/** Which models speak and which listen: the server's model type when it gives one, else the name. */
+export function kindOfModel(m: { id: string; model_type?: string; type?: string }): 'tts' | 'stt' | null {
+  const t = (m.model_type ?? m.type ?? '').toLowerCase();
+  if (t === 'audio_tts' || t === 'tts' || t === 'text-to-speech') return 'tts';
+  if (t === 'audio_stt' || t === 'stt' || t === 'asr' || t === 'speech-to-text') return 'stt';
+  if (t && t !== 'model') return null;
+  if (/whisper|transcri|asr|stt|parakeet|canary|sensevoice|voxtral/i.test(m.id)) return 'stt';
+  if (/tts|speech|kokoro|orpheus|chatterbox|xtts|piper|bark|sesame|csm|dia|ming|zonos|f5|spark|voice/i.test(m.id)) return 'tts';
+  return null;
+}
