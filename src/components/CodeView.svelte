@@ -19,7 +19,7 @@
   .code { display: flex; flex-direction: column; gap: 6px; }
   .head { display: flex; align-items: center; justify-content: space-between; }
   pre {
-    margin: 0; padding: 12px; border-radius: 10px; background: var(--sunken); font: 12px/1.5 var(--mono);
+    margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--sunken); font: 12px/1.5 var(--mono);
     overflow: auto; max-height: 320px; white-space: pre; user-select: all;
   }
   p { margin: 0; font-size: 12.5px; }

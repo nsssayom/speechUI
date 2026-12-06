@@ -28,11 +28,12 @@
 
 <style>
   .menu { position: relative; margin-left: 4px; }
-  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 650; background: var(--accent-soft); color: var(--accent); border: 1px solid transparent; transition: border-color 0.15s; }
-  .avatar:hover, .avatar.on { border-color: var(--accent); }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 650; background: var(--sunken); color: var(--ink); border: 1px solid var(--line-strong); transition: border-color 0.15s; }
+  .avatar:hover, .avatar.on { border-color: var(--ink-3); }
   .pop {
     position: absolute; right: 0; top: 40px; width: 220px; z-index: 40; padding: 6px;
-    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-pop); animation: in 0.12s ease-out;
+    /* unslop-anything-ignore reduced-motion */
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-pop); animation: in 0.12s ease-out;
   }
   @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
   .who { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 10px; }

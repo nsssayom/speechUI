@@ -9,6 +9,7 @@
   import { ago, bytes, copyText, saveFile, secs } from '../lib/util';
   import CodeView from '../components/CodeView.svelte';
   import Icon from '../components/Icon.svelte';
+  import Wave from '../components/Wave.svelte';
 
   const FORMATS = [
     { id: 'json', label: 'JSON' }, { id: 'verbose_json', label: 'JSON with segments' }, { id: 'text', label: 'Text' },
@@ -21,7 +22,6 @@
   const rec = new Recorder();
 
   let file = $state<{ blob: Blob; name: string; url: string } | null>(null);
-  let duration = $state(0);
   let busy = $state(false);
   let elapsed = $state(0);
   let error = $state('');
@@ -31,7 +31,7 @@
   let showCode = $state(false);
   let q = $state('');
   let fileEl: HTMLInputElement | undefined = $state();
-  let player: HTMLAudioElement | undefined = $state();
+  let player: Wave | undefined = $state();
   let ctrl: AbortController | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let qTimer: ReturnType<typeof setTimeout> | null = null;
@@ -58,7 +58,6 @@
     }
     if (file) URL.revokeObjectURL(file.url);
     file = { blob, name, url: URL.createObjectURL(blob) };
-    duration = 0;
   }
   function pick(e: Event) {
     const el = e.currentTarget as HTMLInputElement;
@@ -154,13 +153,12 @@
   }
   function seek(s: number) {
     if (!player || !file || meta?.name !== file.name) return;
-    player.currentTime = s;
-    void player.play();
+    player.seek(s, true);
   }
 </script>
 
 <div class="tx">
-  <section class="input card" aria-label="Audio">
+  <section class="source sheet" aria-label="Audio">
     {#if rec.recording}
       <div class="recording" role="status">
         <span class="live"></span><span class="num">{clock(rec.secs)}</span>
@@ -170,13 +168,12 @@
     {:else if file}
       <div class="file">
         <div class="row">
-          <Icon name="wave" />
           <span class="name">{file.name}</span>
-          <span class="muted num">{bytes(file.blob.size)}{duration ? ` · ${clock(duration)}` : ''}</span>
+          <span class="muted num">{bytes(file.blob.size)}</span>
           <span class="grow"></span>
           <button class="icon-btn" aria-label="Remove the file" title="Remove" onclick={() => { if (file) URL.revokeObjectURL(file.url); file = null; }}><Icon name="x" size={16} /></button>
         </div>
-        <audio bind:this={player} controls src={file.url} preload="metadata" onloadedmetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) duration = d; }}></audio>
+        <Wave bind:this={player} src={file.url} blob={file.blob} bars={120} label={file.name} />
       </div>
     {:else}
       <div class="drop" class:over role="region" aria-label="Drop a file here"
@@ -187,18 +184,21 @@
           <button class="btn" onclick={() => fileEl?.click()}><Icon name="upload" size={15} />Choose a file</button>
           <button class="btn" onclick={record}><Icon name="mic" size={15} />Record</button>
         </div>
-        <p class="muted small">MP3, M4A, WAV, FLAC, OGG, WebM, MP4 · up to {bytes(app.limits.max_upload)}</p>
+        <p class="muted small">MP3, M4A, WAV, FLAC, OGG, Opus, WebM, MP4, MOV and most other audio and video · up to {bytes(app.limits.max_upload)}</p>
       </div>
     {/if}
     <input bind:this={fileEl} type="file" accept="audio/*,video/*" hidden onchange={pick} />
 
     <div class="opts">
-      <label class="field"><span class="label">Model</span>
-        <select class="input" bind:value={t.model} disabled={app.stt.length < 2}>
-          {#each app.stt as m (m)}<option value={m}>{m}</option>{/each}
-          {#if !app.stt.length}<option value="">none</option>{/if}
-        </select>
-      </label>
+      {#if app.stt.length > 1}
+        <label class="field"><span class="label">Model</span>
+          <select class="input" bind:value={t.model}>
+            {#each app.stt as m (m)}<option value={m}>{m}</option>{/each}
+          </select>
+        </label>
+      {:else}
+        <div class="field"><span class="label">Model</span><span class="fixed">{t.model || 'none'}</span></div>
+      {/if}
       <label class="field"><span class="label">Language</span>
         <select class="input" bind:value={t.language}>
           {#each languages as [id, label] (id)}<option value={id}>{id ? label : 'Detect it'}</option>{/each}
@@ -221,7 +221,7 @@
     </div>
 
     <div class="bar">
-      <button class="btn sm quiet" onclick={() => (showCode = !showCode)} aria-expanded={showCode}><Icon name="braces" size={15} />API call</button>
+      <button class="btn sm quiet" onclick={() => (showCode = !showCode)} aria-expanded={showCode}><Icon name="braces" size={15} />{showCode ? 'Hide' : 'Show'} the API call</button>
       <span class="grow"></span>
       {#if busy}
         <span class="muted num" role="status">Listening… {Math.floor(elapsed)} s</span>
@@ -236,7 +236,7 @@
   </section>
 
   {#if result}
-    <section class="result card" aria-label="Transcript">
+    <section class="result sheet" aria-label="Transcript">
       <div class="rhead">
         <div class="rmeta">
           <span class="who">{meta?.name}</span>
@@ -287,9 +287,9 @@
 </div>
 
 <style>
-  .tx { max-width: 860px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-  .input { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
-  .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 16px; border: 1.5px dashed var(--line-strong); border-radius: 12px; color: var(--ink-2); text-align: center; transition: border-color 0.15s, background 0.15s; }
+  .tx { max-width: 860px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 22px; }
+  .source { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-sm); color: var(--ink-2); text-align: center; transition: border-color 0.15s, background 0.15s; }
   .drop.over { border-color: var(--accent); background: var(--accent-soft); }
   .drop p { margin: 0; font-size: 14px; }
   .pick { display: flex; gap: 8px; margin: 4px 0; }
@@ -297,37 +297,41 @@
   .file { display: flex; flex-direction: column; gap: 6px; }
   .file .row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
   .name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .recording { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: var(--sunken); }
+  .recording { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--r-sm); background: var(--sunken); }
+  /* unslop-anything-ignore status-dot, decorative-pulse, reduced-motion */
   .live { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); animation: pulse 1s ease-in-out infinite; flex: none; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.08s linear; }
   .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
   .wide { grid-column: 1 / -1; }
+  .fixed { font-size: 14px; padding: 9px 0; }
   .words { font-size: 13px; padding-bottom: 4px; grid-column: span 2; }
   .words em { font-style: normal; }
   .reset { color: var(--ink-3); display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; }
   .bar { display: flex; align-items: center; gap: 10px; }
-  .result { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .result { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
   .rhead { display: flex; align-items: flex-start; gap: 10px; }
   .rmeta { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 12.5px; }
   .who { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .text { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.65; user-select: text; }
+  .text { margin: 0; white-space: pre-wrap; font: 17px/1.65 var(--script); user-select: text; }
   .segs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 480px; overflow: auto; }
-  .segs li { display: flex; gap: 12px; font-size: 14.5px; line-height: 1.55; }
-  .at { color: var(--accent); font-size: 12.5px; padding-top: 2px; flex: none; min-width: 38px; text-align: left; }
+  .segs li { display: flex; gap: 12px; font: 16px/1.55 var(--script); }
+  .at { color: var(--accent-text); font: 12.5px/1.6 -apple-system, system-ui, sans-serif; padding-top: 3px; flex: none; min-width: 38px; text-align: left; font-variant-numeric: tabular-nums; }
+  .at:hover { text-decoration: underline; }
   .exports { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
   .exports .label { margin-right: 4px; }
   .list { display: flex; flex-direction: column; gap: 10px; }
   .lhead { display: flex; align-items: center; gap: 10px; }
   h2 { font-size: 15px; font-weight: 650; }
-  .find { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-3); background: var(--sunken); border-radius: 9px; padding: 0 10px; height: 30px; width: min(220px, 50vw); }
+  .find { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 10px; height: 32px; width: min(220px, 50vw); }
+  .find:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
   .find input { font-size: 13.5px; }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  ul li { display: flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px 4px 4px; }
-  .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 9px; }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  ul li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); padding: 4px 2px; }
+  .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border-radius: var(--r-sm); }
   .open:hover { background: var(--sunken); }
-  .excerpt { font-size: 13.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .excerpt { font: 14.5px/1.45 var(--script); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 640px) {
     .tx { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }
     .opts { grid-template-columns: 1fr 1fr; }

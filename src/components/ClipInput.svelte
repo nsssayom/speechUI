@@ -6,6 +6,7 @@
   import type { Clip } from '../lib/speech';
   import { toBase64 } from '../lib/wav';
   import Icon from './Icon.svelte';
+  import Wave from './Wave.svelte';
 
   let { clip = $bindable(null), transcript = $bindable(''), maxSecs = 30 }: { clip: Clip | null; transcript: string; maxSecs?: number } = $props();
 
@@ -87,7 +88,7 @@
     </div>
   {:else if clip}
     <div class="have">
-      <audio controls src={url} preload="metadata"></audio>
+      <Wave src={url} secs={clip.secs} label="the clip, {clip.name}" />
       <div class="row">
         <span class="muted num">{clip.name} · {clip.secs.toFixed(1)} s</span>
         <span class="grow"></span>
@@ -120,7 +121,8 @@
   .pick .btn { flex: 1; }
   .hint { margin: 0; font-size: 12.5px; }
   .recording { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--sunken); }
-  .live { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); animation: pulse 1s ease-in-out infinite; flex: none; }
+  /* unslop-anything-ignore status-dot, decorative-pulse, reduced-motion */
+  .live { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); animation: pulse 1s ease-in-out infinite; flex: none; }   /* recording, beside its running time; the global reduced-motion rule stills it */
   @keyframes pulse { 50% { opacity: 0.35; } }
   .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.08s linear; }

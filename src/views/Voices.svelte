@@ -9,6 +9,7 @@
   import { ago } from '../lib/util';
   import ClipInput from '../components/ClipInput.svelte';
   import Icon from '../components/Icon.svelte';
+  import Wave from '../components/Wave.svelte';
 
   const TRY_LINE = 'Hello! This is how I sound when I read your words aloud.';
 
@@ -135,7 +136,7 @@
   {/if}
 
   {#if creating}
-    <section class="card editor" aria-label="New voice">
+    <section class="sheet editor" aria-label="New voice">
       <div class="seg" role="radiogroup" aria-label="Kind of voice">
         <button role="radio" aria-checked={kind === 'clone'} class:on={kind === 'clone'} onclick={() => (kind = 'clone')}>Clone from a clip</button>
         <button role="radio" aria-checked={kind === 'design'} class:on={kind === 'design'} onclick={() => (kind = 'design')}>Design from words</button>
@@ -166,7 +167,7 @@
         <label class="check"><input type="checkbox" bind:checked={draft.consent} /><span>The person in this clip agreed to having their voice cloned and used here.</span></label>
       {/if}
 
-      {#if tryUrl?.id === 'draft'}<audio controls autoplay src={tryUrl.url}></audio>{/if}
+      {#if tryUrl?.id === 'draft'}<Wave src={tryUrl.url} autoplay label="the new voice saying a test line" />{/if}
       {#if error}<p class="err" role="alert">{error}</p>{/if}
 
       <div class="actions">
@@ -182,15 +183,15 @@
   {/if}
 
   {#if app.history && !app.saved.length && !creating}
-    <div class="empty card">
-      <Icon name="voices" size={28} />
+    <div class="empty">
+      <Icon name="voices" size={24} />
       <p>Clone a voice from a few seconds of someone speaking, or design one by describing it. Saved voices appear in Speak, under <b>Saved</b>.</p>
     </div>
   {/if}
 
   <ul class="grid">
     {#each app.saved as v (v.id)}
-      <li class="card voice">
+      <li class="voice">
         {#if editing === v.id}
           <input class="input" bind:value={edit.name} maxlength="60" aria-label="Name" />
           {#if v.type === 'clone'}
@@ -207,12 +208,12 @@
         {:else}
           <div class="top">
             <h3>{v.name}</h3>
-            <span class="chip">{v.type === 'clone' ? `Cloned · ${v.secs.toFixed(0)} s` : 'Designed'}</span>
+            <span class="kind muted num">{v.type === 'clone' ? `cloned from ${v.secs.toFixed(0)} s` : 'designed'}</span>
           </div>
           <p class="desc">{v.type === 'clone' ? `“${v.transcript}”` : v.prompt}</p>
           {#if v.type === 'clone' && v.prompt}<p class="muted small">Style: {v.prompt}</p>{/if}
           <p class="muted small">{[v.language ? LANGUAGES.find(([id]) => id === v.language)?.[1] ?? v.language : '', `saved ${ago(v.created_at * 1000)}`].filter(Boolean).join(' · ')}</p>
-          {#if v.type === 'clone'}<audio controls preload="none" src="/api/voices/{v.id}/sample"></audio>{/if}
+          {#if v.type === 'clone'}<Wave src="/api/voices/{v.id}/sample" secs={v.secs} label="the clip {v.name} is cloned from" />{/if}
           {#if v.type === 'clone' && tooLong(v.secs, model, app.limits.max_secs)}
             <div class="long">
               <span class="small">{Math.round(v.secs)} s is more than {model} clones from well ({maxRef} s): it can loop or skip words.</span>
@@ -221,13 +222,12 @@
               </button>
             </div>
           {/if}
-          {#if tryUrl?.id === v.id}<audio controls autoplay src={tryUrl.url}></audio>{/if}
+          {#if tryUrl?.id === v.id}<Wave src={tryUrl.url} autoplay label="{v.name} saying a test line" />{/if}
           <div class="actions">
-            <button class="btn sm primary" onclick={() => app.useVoice(v)}><Icon name="speak" size={14} />Use</button>
+            <button class="btn sm" onclick={() => app.useVoice(v)}><Icon name="speak" size={14} />Use</button>
             <button class="btn sm" onclick={() => hear(v.id, { voice: { id: v.id } })} disabled={trying !== null}>
               {#if trying === v.id}<span class="spin"></span>{:else}<Icon name="play" size={12} />{/if}Try
             </button>
-            <span class="grow"></span>
             <button class="icon-btn" title="Edit" aria-label="Edit {v.name}" onclick={() => startEdit(v)}><Icon name="pencil" size={16} /></button>
             <button class="btn sm quiet danger" title="Delete" aria-label="Delete {v.name}" onclick={() => remove(v)}>
               {#if confirmDel === v.id}Delete?{:else}<Icon name="trash" size={16} />{/if}
@@ -240,20 +240,22 @@
 </div>
 
 <style>
-  .long { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #d97706) 12%, transparent); }
-  .voices { max-width: 1080px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  h1 { font-size: 20px; }
-  .editor { padding: 16px; display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
+  .long { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); color: var(--ink); }
+  .voices { max-width: 860px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  .head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .head .btn { align-self: center; }
+  h1 { font-size: 22px; font-weight: 650; }
+  .editor { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
   .lang { max-width: 240px; }
   .actions { display: flex; align-items: center; gap: 8px; }
-  .empty { display: flex; align-items: center; gap: 16px; padding: 20px; color: var(--ink-2); }
-  .empty p { margin: 0; font-size: 14px; }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .voice { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-  .top { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-  h3 { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .desc { margin: 0; font-size: 13.5px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .empty { display: flex; align-items: flex-start; gap: 14px; padding: 8px 2px; color: var(--ink-2); max-width: 560px; }
+  .empty p { margin: 0; font-size: 14.5px; line-height: 1.55; }
+  .grid { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .voice { padding: 16px 2px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .top { display: flex; align-items: baseline; gap: 10px; }
+  h3 { font-size: 16px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kind { font-size: 12.5px; flex: none; }
+  .desc { margin: 0; font: 15px/1.5 var(--script); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .small { margin: 0; font-size: 12.5px; }
   code { font-size: 12.5px; background: var(--sunken); padding: 1px 5px; border-radius: 5px; }
   @media (max-width: 640px) {

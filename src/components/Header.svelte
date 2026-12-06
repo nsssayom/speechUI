@@ -19,7 +19,12 @@
   </nav>
 
   <div class="tools">
-    <span class="dot {app.status}" title={app.status === 'bad' ? app.statusText : app.endpoint}></span>
+    <span class="state {app.status}" role="status" title={app.status === 'bad' ? app.statusText : app.endpoint}>
+      <span class="dot" aria-hidden="true"></span>
+      {#if app.status === 'bad'}<span>Can't reach {app.endpoint || 'the endpoint'}</span>
+      {:else if app.status === 'busy'}<span>Connecting…</span>
+      {:else if app.status === 'ok'}<span class="sr">Connected to {app.endpoint}</span>{/if}
+    </span>
     {#if eps.length > 1}
       <select class="ep" aria-label="Endpoint" value={app.endpoint} onchange={(e) => app.setEndpoint(e.currentTarget.value)}>
         {#each eps as e (e.name)}<option value={e.name}>{e.name}</option>{/each}
@@ -38,36 +43,39 @@
 
 <style>
   header {
-    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 14px;
-    height: 56px; padding: 0 18px; padding-top: env(safe-area-inset-top);
-    background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; gap: 14px;
+    height: 54px; padding: 0 20px; padding-top: env(safe-area-inset-top);
+    background: var(--bg); border-bottom: 1px solid var(--line);
   }
   .brand { display: flex; align-items: center; gap: 9px; font-size: 15.5px; letter-spacing: -0.02em; white-space: nowrap; }
   .brand b { font-weight: 650; }
-  .tabs { display: flex; gap: 2px; margin: 0 auto; background: var(--sunken); padding: 3px; border-radius: 11px; }
-  .tabs a { padding: 5px 14px; border-radius: 8px; font-size: 13.5px; color: var(--ink-2); transition: color 0.15s; }
+  .tabs { display: flex; gap: 22px; margin: 0 auto; }
+  .tabs a { display: flex; align-items: center; font-size: 14px; color: var(--ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; padding-top: 2px; transition: color 0.15s, border-color 0.15s; }
   .tabs a:hover { color: var(--ink); }
-  .tabs a.on { background: var(--surface); color: var(--ink); font-weight: 550; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+  .tabs a.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
   .tools { display: flex; align-items: center; gap: 6px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); margin-right: 4px; }
-  .dot.ok { background: var(--good); }
-  .dot.bad { background: var(--bad); }
-  .dot.busy { background: var(--warn); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; } }
-  .ep { background: var(--sunken); border-radius: 9px; padding: 5px 8px; font-size: 13px; max-width: 140px; width: auto; }
+  .state { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); margin-right: 4px; max-width: 260px; }
+  .state span:not(.dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* each state has its own shape as well as its own colour: filled when connected, a ring while connecting, a bar when down */
+  /* unslop-anything-ignore status-dot */
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
+  .ok .dot { background: var(--good); }
+  .busy .dot { background: transparent; border: 2px solid var(--ink-3); }
+  .bad { color: var(--bad); }
+  .bad .dot { width: 10px; height: 3px; border-radius: 2px; background: var(--bad); }
+  .ep { background: var(--sunken); border-radius: var(--r-sm); padding: 5px 8px; font-size: 13px; max-width: 140px; width: auto; }
   .bottom { display: none; }
   @media (max-width: 640px) {
     header { padding: 0 12px; padding-top: env(safe-area-inset-top); height: calc(52px + env(safe-area-inset-top)); }
     .tabs { display: none; }
     .tools { margin-left: auto; }
+    .state { max-width: 46vw; }
     .bottom {
       display: flex; position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
       padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-      border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+      background: var(--bg); border-top: 1px solid var(--line);
     }
     .bottom a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; font-size: 11px; color: var(--ink-3); }
-    .bottom a.on { color: var(--accent); }
+    .bottom a.on { color: var(--ink); font-weight: 600; }
   }
 </style>

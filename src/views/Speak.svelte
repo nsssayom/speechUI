@@ -11,6 +11,7 @@
   import CodeView from '../components/CodeView.svelte';
   import Icon from '../components/Icon.svelte';
   import Takes from '../components/Takes.svelte';
+  import Wave from '../components/Wave.svelte';
 
   const KINDS: { id: VoiceKind; label: string }[] = [
     { id: 'builtin', label: 'Built-in' }, { id: 'saved', label: 'Saved' }, { id: 'describe', label: 'Describe' }, { id: 'clone', label: 'Clone' },
@@ -21,7 +22,7 @@
   let error = $state('');
   let elapsed = $state(0);
   let player = $state<StreamPlayer | null>(null);
-  let current = $state<{ url: string; name: string; voice: string; ms: number; streamed: boolean; mime: string } | null>(null);
+  let current = $state<{ url: string; blob: Blob; name: string; voice: string; ms: number; streamed: boolean; mime: string } | null>(null);
   let showCode = $state(false);
   let saving = $state(false);
   let saveName = $state('');
@@ -83,7 +84,7 @@
         blob = await res.blob();
       }
       const ms = Date.now() - t0;
-      current = { url: URL.createObjectURL(blob), name: `speech.${fmt.ext}`, voice, ms, streamed: !!p, mime: blob.type || fmt.mime };
+      current = { url: URL.createObjectURL(blob), blob, name: `speech.${fmt.ext}`, voice, ms, streamed: !!p, mime: blob.type || fmt.mime };
       if (app.history) await app.loadTakes();
       else {
         const local: Take = { id: Date.now(), t: Date.now(), endpoint: app.endpoint, model: f.model, voice, text: f.text.slice(0, 300), chars: f.text.length,
@@ -147,7 +148,7 @@
 </script>
 
 <div class="speak">
-  <section class="compose card" aria-label="Text">
+  <section class="compose sheet" aria-label="Text">
     <label class="sr" for="say">Text to speak</label>
     <textarea id="say" bind:value={f.text} onkeydown={keydown} placeholder="Type or paste what should be said." rows="8" spellcheck="true"></textarea>
     <div class="bar">
@@ -171,7 +172,7 @@
         {#if current.mime === 'audio/pcm'}
           <p class="muted">Raw PCM (16-bit, mono, no header): download it to use it.</p>
         {:else}
-          <audio controls src={current.url} autoplay={!current.streamed}></audio>
+          <Wave src={current.url} blob={current.blob} size="lg" bars={110} autoplay={!current.streamed} label="the new take, {current.voice}" />
         {/if}
         <div class="meta">
           <span class="who">{current.voice}</span>
@@ -183,7 +184,7 @@
     {/if}
   </section>
 
-  <aside class="settings card" aria-label="Voice and settings">
+  <aside class="settings" aria-label="Voice and settings">
     <div class="seg" role="radiogroup" aria-label="Voice">
       {#each KINDS as k (k.id)}
         <button role="radio" aria-checked={f.kind === k.id} class:on={f.kind === k.id} onclick={() => pickKind(k.id)}>{k.label}</button>
@@ -227,7 +228,9 @@
     {#if (f.kind === 'describe' || f.kind === 'clone') && app.history}
       {#if saving}
         <div class="save">
-          <input class="input" bind:value={saveName} placeholder="Name for this voice" maxlength="60" />
+          <label class="field"><span class="label">Name</span>
+            <input class="input" bind:value={saveName} placeholder="Whose voice, or what it is for" maxlength="60" />
+          </label>
           {#if f.kind === 'clone'}
             <label class="check"><input type="checkbox" bind:checked={consent} /><span>The person in this clip agreed to having their voice cloned.</span></label>
           {/if}
@@ -242,19 +245,25 @@
     {/if}
 
     {#if f.kind !== 'describe'}
-      <label class="field"><span class="label">Style <em>optional: how to say it</em></span>
-        <input class="input" bind:value={f.style} placeholder={noStyle ? 'Not with this voice' : 'Cheerful, a little faster'} disabled={noStyle} />
-        {#if noStyle}<span class="muted small">This model's preset voices have a fixed delivery. To choose a style, use Describe.</span>{/if}
-      </label>
+      {#if noStyle}
+        <p class="muted small">This model's preset voices have a fixed delivery. To choose a style, <button class="link" onclick={() => pickKind('describe')}>describe a voice</button>.</p>
+      {:else}
+        <label class="field"><span class="label">Style <em>optional: how to say it</em></span>
+          <input class="input" bind:value={f.style} placeholder="Cheerful, a little faster" />
+        </label>
+      {/if}
     {/if}
 
     <div class="two">
-      <label class="field"><span class="label">Model</span>
-        <select class="input" bind:value={f.model} disabled={app.tts.length < 2}>
-          {#each app.tts as m (m)}<option value={m}>{m}</option>{/each}
-          {#if !app.tts.length}<option value="">none</option>{/if}
-        </select>
-      </label>
+      {#if app.tts.length > 1}
+        <label class="field"><span class="label">Model</span>
+          <select class="input" bind:value={f.model}>
+            {#each app.tts as m (m)}<option value={m}>{m}</option>{/each}
+          </select>
+        </label>
+      {:else}
+        <div class="field"><span class="label">Model</span><span class="fixed">{f.model || 'none'}</span></div>
+      {/if}
       <label class="field"><span class="label">Language</span>
         <select class="input" bind:value={f.language}>
           {#each languages as [id, label] (id)}<option value={id}>{label}</option>{/each}
@@ -269,12 +278,12 @@
       </label>
       <label class="check stream" title="Starts playing within a second or two. Only WAV can be played as it arrives.">
         <input type="checkbox" bind:checked={f.stream} disabled={!canStream(f)} />
-        <span>Play while it is made{#if !canStream(f)}<em class="muted"> (WAV)</em>{/if}</span>
+        <span>Play while it is made{#if !canStream(f)}<em class="muted">WAV only</em>{/if}</span>
       </label>
     </div>
 
     <details>
-      <summary><Icon name="sliders" size={15} />Fine-tuning{#if tuned}<span class="chip">{tuned} set</span>{/if}</summary>
+      <summary><Icon name="sliders" size={15} />Fine-tuning{#if tuned}<span class="muted set">{tuned} set</span>{/if}</summary>
       <p class="muted small">Unset means the model's own default; a model without a setting ignores it.</p>
       {#each PARAMS as p (p.key)}
         {@const v = f.params[p.key]}
@@ -305,49 +314,55 @@
 
 <style>
   .speak {
-    display: grid; gap: 16px; padding: 20px; margin: 0 auto; max-width: 1080px;
-    grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'compose settings' 'history settings'; align-items: start;
+    display: grid; gap: 24px 32px; padding: 24px; margin: 0 auto; max-width: 1120px;
+    grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: 'compose settings' 'history settings'; align-items: start;
   }
   .compose { grid-area: compose; display: flex; flex-direction: column; }
-  .settings { grid-area: settings; padding: 14px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow: auto; }
+  .settings {
+    grid-area: settings; padding: 0 0 8px 28px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px;
+    position: sticky; top: 78px; max-height: calc(100dvh - 96px); overflow: auto;
+  }
   .history { grid-area: history; }
-  textarea#say { padding: 16px 18px 8px; font-size: 16px; line-height: 1.6; min-height: 180px; resize: vertical; }
-  .bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px 18px; }
+  textarea#say { padding: 20px 22px 8px; font: 18px/1.6 var(--script); min-height: 190px; resize: vertical; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px 12px 22px; }
   .count { font-size: 12.5px; color: var(--ink-3); }
   .count.over { color: var(--bad); font-weight: 600; }
   .status { font-size: 13px; }
-  .pad { padding: 0 18px 12px; }
-  .now { border-top: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .pad { padding: 0 22px 12px; }
+  .now { border-top: 1px solid var(--line); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
   .now p { margin: 0; font-size: 13px; }
   .meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
-  .who { font-weight: 550; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
-  .stream { font-size: 13px; padding-bottom: 9px; }
-  .stream em { font-style: normal; }
+  .who { font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+  .stream { font-size: 13px; padding-bottom: 8px; }
+  .stream em { font-style: normal; margin-left: 6px; }
   .small { font-size: 12.5px; margin: 0; }
-  .link { color: var(--accent); }
-  .list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
-  .list button { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); font-size: 13.5px; text-align: left; }
-  .list button.on { border-color: var(--accent); background: var(--accent-soft); }
-  .list .n { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; font-size: inherit; }
+  .fixed { font-size: 14px; padding: 9px 0; }
+  .list { display: flex; flex-direction: column; max-height: 240px; overflow: auto; border-top: 1px solid var(--line); }
+  .list button { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 10px 9px 12px; border-bottom: 1px solid var(--line); font-size: 14px; text-align: left; border-left: 3px solid transparent; }
+  .list button:hover { background: var(--sunken); }
+  .list button.on { border-left-color: var(--accent); background: var(--accent-soft); }
+  .list .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list .muted { font-size: 12px; flex: none; }
-  .save { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--sunken); }
-  .save .input { background: var(--surface); }
+  .save { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--r-sm); background: var(--sunken); }
   .save .row { display: flex; justify-content: flex-end; gap: 6px; }
   .save-btn { align-self: flex-start; }
-  details { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-  details[open] { gap: 10px; }
-  summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 550; list-style: none; color: var(--ink-2); }
+  details { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; list-style: none; color: var(--ink-2); }
   summary::-webkit-details-marker { display: none; }
+  summary .set { font-weight: 400; font-size: 12.5px; }
   details[open] > summary { margin-bottom: 8px; }
   details > :not(summary) { margin-bottom: 10px; }
   .param .label { margin-bottom: 2px; }
-  .reset { color: var(--ink-3); display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; }
+  .reset { color: var(--ink-3); display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; }
   .reset:hover { color: var(--ink); background: var(--sunken); }
   .param input { width: 100%; }
-  .code-btn { align-self: flex-start; border-top: 0; }
+  .code-btn { align-self: flex-start; margin-left: -10px; }
   @media (max-width: 860px) {
-    .speak { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'compose' 'settings' 'history'; padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }
-    .settings { position: static; max-height: none; }
+    .speak { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'compose' 'settings' 'history'; padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); gap: 24px; }
+    .settings { position: static; max-height: none; padding: 0; border-left: 0; }
+    textarea#say { min-height: 150px; font-size: 17px; padding: 16px 16px 8px; }
+    .bar { padding-left: 16px; }
   }
 </style>

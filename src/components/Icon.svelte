@@ -9,6 +9,7 @@
     download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 15v3.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V15',
     play: 'M7.5 5v14l11-7z',
     stop: 'M7 7h10v10H7z',
+    pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
     trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
     x: 'M6 6l12 12M18 6L6 18',
     check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -31,5 +32,5 @@
   let { name, size = 18 }: { name: IconName; size?: number } = $props();
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' || name === 'stop' ? 'currentColor' : 'none'} stroke="currentColor"
+<svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' || name === 'stop' || name === 'pause' ? 'currentColor' : 'none'} stroke="currentColor"
      stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[name]} /></svg>

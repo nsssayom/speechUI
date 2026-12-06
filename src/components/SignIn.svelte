@@ -60,7 +60,7 @@
 </script>
 
 <div class="screen">
-  <div class="card">
+  <div class="sheet">
     <div class="brand">
       <Logo size={30} />
       <span><b>speech</b>UI</span>
@@ -101,28 +101,26 @@
 
 <style>
   .screen { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
-  .card {
-    width: min(360px, 100%); display: flex; flex-direction: column; gap: 18px;
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 30px 28px 28px;
-  }
+  .sheet { width: min(360px, 100%); display: flex; flex-direction: column; gap: 18px; padding: 30px 28px 28px; }
   .brand { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; letter-spacing: -0.02em; }
   .brand b { font-weight: 650; }
   .note { margin: 0; text-align: center; color: var(--ink-2); font-size: 14px; }
   form { display: flex; flex-direction: column; gap: 14px; }
   label { display: flex; flex-direction: column; gap: 5px; }
   label span { font-size: 12.5px; color: var(--ink-2); }
-  input { background: var(--sunken); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; font-size: 15px; transition: border-color 0.15s; }
-  input:focus { border-color: var(--accent); }
+  input { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 10px 12px; font-size: 15px; transition: border-color 0.15s; }
+  input:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
   input:focus-visible { outline: none; }
   .msg { min-height: 18px; margin: -6px 0; }
   .err { margin: 0; color: var(--bad); font-size: 13.5px; }
   .go {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border-radius: 11px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border-radius: var(--r-sm);
     background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 15px; transition: opacity 0.15s;
   }
   .go:disabled { opacity: 0.5; }
   .go:not(:disabled):hover { opacity: 0.92; }
+  /* unslop-anything-ignore reduced-motion */
   .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: turn 0.7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
-  @media (max-width: 420px) { .card { padding: 26px 20px 22px; } input { font-size: 16px; } }
+  @media (max-width: 420px) { .sheet { padding: 26px 20px 22px; } input { font-size: 16px; } }
 </style>

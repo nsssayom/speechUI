@@ -56,6 +56,7 @@
 </div>
 
 <style>
+  /* unslop-anything-ignore reduced-motion */
   .veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgb(10 10 14 / 0.42); animation: fade 0.12s ease-out; }
   @keyframes fade { from { opacity: 0; } }
   .dlg { width: min(380px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-pop); padding: 22px 22px 18px; }
@@ -63,8 +64,8 @@
   form { display: flex; flex-direction: column; gap: 12px; }
   label { display: flex; flex-direction: column; gap: 5px; }
   label span { font-size: 12.5px; color: var(--ink-2); }
-  input:not(.sr) { background: var(--sunken); border: 1px solid transparent; border-radius: 10px; padding: 9px 12px; font-size: 15px; transition: border-color 0.15s; }
-  input:focus { border-color: var(--accent); }
+  input:not(.sr) { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 9px 12px; font-size: 15px; transition: border-color 0.15s; }
+  input:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
   input:focus-visible { outline: none; }
   .hint { margin: -4px 0 0; font-size: 12.5px; color: var(--ink-3); }
   .msg { min-height: 18px; }
