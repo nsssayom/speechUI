@@ -4,7 +4,7 @@
   import { check, say, sendJSON } from '../lib/api';
   import { StreamPlayer } from '../lib/audio.svelte';
   import { apiFetch } from '../lib/http';
-  import { buildRequest, canStream, curlFor, FORMATS, groupVoices, languagesFor, PARAMS, styleBlocked, voiceLabel, type SavedVoice, type VoiceKind } from '../lib/speech';
+  import { buildRequest, canStream, curlFor, FORMATS, groupVoices, languagesFor, PARAMS, refSecsFor, styleBlocked, tooLong, voiceLabel, type SavedVoice, type VoiceKind } from '../lib/speech';
   import { clock } from '../lib/transcript';
   import { secs } from '../lib/util';
   import ClipInput from '../components/ClipInput.svelte';
@@ -54,6 +54,10 @@
     if (busy) return;
     let req: Record<string, unknown>;
     try { req = buildRequest(f, app.limits.max_chars); } catch (e) { error = (e as Error).message; return; }
+    if (f.kind === 'saved' && savedVoice?.type === 'clone' && tooLong(savedVoice.secs, f.model, app.limits.max_secs)) {
+      error = `“${savedVoice.name}” clones from ${Math.round(savedVoice.secs)} s; ${f.model} works from at most ${refSecsFor(f.model, app.limits.max_secs)} s and would loop or skip words. Shorten it on the Voices page.`;
+      return;
+    }
     error = '';
     stop();                                       // a take still playing is not the one being made
     if (current) { URL.revokeObjectURL(current.url); current = null; }   // nor is it shown as if it were: until this one arrives
@@ -207,7 +211,7 @@
         <div class="list" role="radiogroup" aria-label="Saved voices">
           {#each app.saved as v (v.id)}
             <button role="radio" aria-checked={f.saved === v.id} class:on={f.saved === v.id} onclick={() => (f.saved = v.id)}>
-              <span class="n">{v.name}</span><span class="muted">{v.type === 'clone' ? `cloned · ${v.secs.toFixed(0)} s` : 'designed'}</span>
+              <span class="n">{v.name}</span><span class="muted">{v.type === 'clone' ? `cloned · ${v.secs.toFixed(0)} s${tooLong(v.secs, f.model, app.limits.max_secs) ? ' · too long' : ''}` : 'designed'}</span>
             </button>
           {/each}
         </div>
@@ -217,7 +221,7 @@
         <textarea class="input" rows="3" bind:value={f.describe} placeholder="A warm, low female voice, unhurried, slightly amused"></textarea>
       </label>
     {:else}
-      <ClipInput bind:clip={f.clip} bind:transcript={f.transcript} maxSecs={Math.min(30, app.limits.max_secs)} />
+      <ClipInput bind:clip={f.clip} bind:transcript={f.transcript} maxSecs={refSecsFor(f.model, app.limits.max_secs)} />
     {/if}
 
     {#if (f.kind === 'describe' || f.kind === 'clone') && app.history}

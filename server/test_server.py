@@ -262,6 +262,20 @@ class T(unittest.TestCase):
         self.assertEqual(call(self.base + f"/api/voices/{vid}", method="DELETE")[0], 404)
         self.assertEqual(call(self.base + "/api/voices/../../etc")[0], 404)
 
+    def test_clone_sample_can_be_replaced_with_its_words(self):
+        vid = json.loads(self.clone("Long", sample=base64.b64encode(wav(30.0)).decode())[1])["id"]
+        short = base64.b64encode(wav(12.0)).decode()
+        self.assertEqual(call(self.base + f"/api/voices/{vid}", {"sample": short}, method="PATCH")[0], 400)     # a clip without its words
+        st, body, _ = call(self.base + f"/api/voices/{vid}", {"sample": short, "transcript": "fewer words"}, method="PATCH")
+        self.assertEqual(st, 200)
+        v = json.loads(body)
+        self.assertEqual(v["id"], vid); self.assertAlmostEqual(v["secs"], 12.0); self.assertEqual(v["transcript"], "fewer words")
+        with wave.open(io.BytesIO(call(self.base + f"/api/voices/{vid}/sample")[1])) as w:
+            self.assertEqual(w.getnframes(), 12 * 16000)
+        self.assertEqual(call(self.base + f"/api/voices/{vid}", {"sample": base64.b64encode(wav(1.0)).decode(), "transcript": "x"}, method="PATCH")[0], 400)
+        did = json.loads(call(self.base + "/api/voices", {"type": "design", "name": "D", "prompt": "Deep"})[1])["id"]
+        self.assertEqual(call(self.base + f"/api/voices/{did}", {"sample": short, "transcript": "x"}, method="PATCH")[0], 400)
+
     def test_transcription_passes_the_form_through_and_keeps_the_result(self):
         body, ctype = multipart({"model": "asr", "language": "en", "response_format": "json"}, "clip.wav", wav(1.5))
         st, out, _ = call(self.base + "/proxy/m/v1/audio/transcriptions", body, {"Content-Type": ctype})

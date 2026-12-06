@@ -1,4 +1,5 @@
-import { getJSON } from './api';
+import { check, getJSON } from './api';
+import { apiFetch } from './http';
 import { blankForm, kindOfModel, type SavedVoice, type SpeechForm } from './speech';
 
 export type Route = 'speak' | 'voices' | 'transcribe';
@@ -146,6 +147,18 @@ class App {
     this.voices = { ...this.voices, [model]: list };
     if (model === this.form.model && list.length && !list.includes(this.form.voice)) this.form.voice = list[0];
     return list;
+  }
+
+  /** What a clip says, written by the transcription model (not kept in history); "" when there is no such model. */
+  async transcribeWav(wav: Uint8Array): Promise<string> {
+    const model = this.stt[0];
+    if (!model) return '';
+    const fd = new FormData();
+    fd.append('file', new Blob([wav as BlobPart], { type: 'audio/wav' }), 'clip.wav');
+    fd.append('model', model);
+    const r = await check(await apiFetch(this.proxy('v1/audio/transcriptions'), { method: 'POST', body: fd, headers: { 'X-Keep': '0' } }));
+    const j = await r.json().catch(() => ({}));
+    return String(j.text ?? '').trim();
   }
 
   async loadSaved(): Promise<void> {

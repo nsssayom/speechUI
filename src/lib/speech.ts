@@ -47,12 +47,20 @@ export const LANGUAGES = [
 
 /** What a model accepts, where it is known; any other model gets every option, and its server says what it refuses.
  *  Ming-3.0's preset voices have a fixed delivery (it refuses a style with one), and it speaks English and Chinese, plus
- *  Japanese, Korean, German, French and Spanish when the language is named. Other codes it ignores. */
-export interface ModelTraits { styleWithVoice: boolean; languages: readonly string[] | null }
+ *  Japanese, Korean, German, French and Spanish when the language is named. Other codes it ignores.
+ *  Ming-3.0 works in a 512-position window per piece of text: the clip it clones from (12.5 a second), the clip's words, the
+ *  piece, and the speech it makes. Measured with one 30 s clone cut shorter (2026-12-05): 10-20 s spoke cleanly (WER ~0.05,
+ *  no loops in 27 runs); the whole 30 s looped and dropped words (WER 0.27). So it clones from at most 20 s. */
+export interface ModelTraits { styleWithVoice: boolean; languages: readonly string[] | null; maxRefSecs: number }
 export function traitsOf(model: string): ModelTraits {
-  if (/ming/i.test(model)) return { styleWithVoice: false, languages: ['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es'] };
-  return { styleWithVoice: true, languages: null };
+  if (/ming/i.test(model)) return { styleWithVoice: false, languages: ['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es'], maxRefSecs: 20 };
+  return { styleWithVoice: true, languages: null, maxRefSecs: 30 };
 }
+
+/** The longest clip a model clones from well, within what the server takes. */
+export const refSecsFor = (model: string, serverMax = 60) => Math.min(traitsOf(model).maxRefSecs, serverMax);
+/** A little over the limit is the same clip: lengths are rounded where they are shown and stored. */
+export const tooLong = (secs: number, model: string, serverMax = 60) => secs > refSecsFor(model, serverMax) + 0.5;
 
 /** The language choices for a model: Automatic plus the ones it speaks. */
 export function languagesFor(model: string): (typeof LANGUAGES)[number][] {
@@ -125,6 +133,7 @@ export function buildRequest(f: SpeechForm, maxChars = 4096): Record<string, unk
   } else {
     if (!f.clip) throw new Error('Add a clip of the voice to clone.');
     if (!f.transcript.trim()) throw new Error('Add what the clip says: the model needs it to clone the voice.');
+    if (tooLong(f.clip.secs, f.model)) throw new Error(`The clip is ${Math.round(f.clip.secs)} s; ${f.model} clones well from at most ${refSecsFor(f.model)} s. Add the clip again to shorten it.`);
     r.ref_audio = f.clip.b64;
     r.ref_text = f.transcript.trim();
     if (style) r.instructions = style;

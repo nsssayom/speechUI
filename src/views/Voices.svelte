@@ -3,7 +3,9 @@
   import { app } from '../lib/app.svelte';
   import { check, say, sendJSON } from '../lib/api';
   import { apiFetch } from '../lib/http';
-  import { LANGUAGES, languagesFor, type Clip, type SavedVoice } from '../lib/speech';
+  import { cloneSample } from '../lib/audio.svelte';
+  import { LANGUAGES, languagesFor, refSecsFor, tooLong, type Clip, type SavedVoice } from '../lib/speech';
+  import { toBase64 } from '../lib/wav';
   import { ago } from '../lib/util';
   import ClipInput from '../components/ClipInput.svelte';
   import Icon from '../components/Icon.svelte';
@@ -22,6 +24,26 @@
   let confirmDel = $state<string | null>(null);
 
   const model = $derived(app.tts.includes(app.form.model) ? app.form.model : app.tts[0] ?? '');
+  const maxRef = $derived(refSecsFor(model, app.limits.max_secs));
+  let shortening = $state<string | null>(null);
+
+  /** A clone longer than the model clones from well, cut at a pause to fit and its words written again for the shorter clip. */
+  async function shorten(v: SavedVoice) {
+    shortening = v.id;
+    try {
+      const blob = await (await check(await apiFetch(`/api/voices/${v.id}/sample`))).blob();
+      const s = await cloneSample(blob, maxRef);
+      const words = await app.transcribeWav(s.wav);
+      if (!words) throw new Error('There is no transcription model to write what the shorter clip says; record a shorter clip instead.');
+      await sendJSON(`/api/voices/${v.id}`, 'PATCH', { sample: toBase64(s.wav), transcript: words });
+      await app.loadSaved();
+      app.toast(`“${v.name}” now clones from ${Math.round(s.secs)} s. Its words were written again: check them with Edit.`);
+    } catch (e) {
+      app.toast(say(e));
+    } finally {
+      shortening = null;
+    }
+  }
   const ready = $derived(!!draft.name.trim() && (kind === 'design' ? !!draft.prompt.trim() : !!draft.clip && !!draft.transcript.trim() && draft.consent));
   const full = $derived(app.saved.length >= app.limits.max_voices);
   onDestroy(() => { if (tryUrl) URL.revokeObjectURL(tryUrl.url); });
@@ -124,7 +146,7 @@
       </label>
 
       {#if kind === 'clone'}
-        <ClipInput bind:clip={draft.clip} bind:transcript={draft.transcript} maxSecs={Math.min(30, app.limits.max_secs)} />
+        <ClipInput bind:clip={draft.clip} bind:transcript={draft.transcript} maxSecs={maxRef} />
         <label class="field"><span class="label">Style <em>optional, used every time</em></span>
           <input class="input" bind:value={draft.prompt} placeholder="Calm and clear" />
         </label>
@@ -191,6 +213,14 @@
           {#if v.type === 'clone' && v.prompt}<p class="muted small">Style: {v.prompt}</p>{/if}
           <p class="muted small">{[v.language ? LANGUAGES.find(([id]) => id === v.language)?.[1] ?? v.language : '', `saved ${ago(v.created_at * 1000)}`].filter(Boolean).join(' · ')}</p>
           {#if v.type === 'clone'}<audio controls preload="none" src="/api/voices/{v.id}/sample"></audio>{/if}
+          {#if v.type === 'clone' && tooLong(v.secs, model, app.limits.max_secs)}
+            <div class="long">
+              <span class="small">{Math.round(v.secs)} s is more than {model} clones from well ({maxRef} s): it can loop or skip words.</span>
+              <button class="btn sm" onclick={() => shorten(v)} disabled={shortening !== null}>
+                {#if shortening === v.id}<span class="spin"></span>Shortening…{:else}Shorten to {maxRef} s{/if}
+              </button>
+            </div>
+          {/if}
           {#if tryUrl?.id === v.id}<audio controls autoplay src={tryUrl.url}></audio>{/if}
           <div class="actions">
             <button class="btn sm primary" onclick={() => app.useVoice(v)}><Icon name="speak" size={14} />Use</button>
@@ -210,6 +240,7 @@
 </div>
 
 <style>
+  .long { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #d97706) 12%, transparent); }
   .voices { max-width: 1080px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   h1 { font-size: 20px; }

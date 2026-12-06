@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, buildRequest, curlFor, groupVoices, kindOfModel, heardLanguagesFor, languagesFor, styleBlocked, type SavedVoice, type SpeechForm } from './speech';
+import { blankForm, buildRequest, curlFor, groupVoices, kindOfModel, heardLanguagesFor, languagesFor, refSecsFor, styleBlocked, tooLong, type SavedVoice, type SpeechForm } from './speech';
 
 const form = (o: Partial<SpeechForm>): SpeechForm => ({ ...blankForm(), text: 'Hi', model: 'tts', ...o });
 
@@ -78,5 +78,20 @@ describe('transcription languages', () => {
   });
   it('keeps the general list for a model it does not know', () => {
     expect(heardLanguagesFor('whisper-large-v3').map(([id]) => id)).toContain('bn');
+  });
+});
+
+describe('clips to clone from', () => {
+  const clip = (secs: number) => ({ b64: 'AA', name: 'a', secs });
+  it('keeps Ming-3.0 to the 20 s it clones from well, and others to 30', () => {
+    expect(refSecsFor('ming-tts')).toBe(20);
+    expect(refSecsFor('ming-tts', 10)).toBe(10);
+    expect(refSecsFor('kokoro')).toBe(30);
+    expect(tooLong(30, 'ming-tts')).toBe(true);
+    expect(tooLong(20.3, 'ming-tts')).toBe(false);
+  });
+  it('refuses a clip that would loop, before it is sent', () => {
+    expect(() => buildRequest(form({ model: 'ming-tts', kind: 'clone', clip: clip(30), transcript: 'w' }))).toThrow(/at most 20 s/);
+    expect(buildRequest(form({ model: 'ming-tts', kind: 'clone', clip: clip(19.6), transcript: 'w' })).ref_text).toBe('w');
   });
 });

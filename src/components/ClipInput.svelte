@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { app } from '../lib/app.svelte';
-  import { check, say } from '../lib/api';
+  import { say } from '../lib/api';
   import { cloneSample, Recorder } from '../lib/audio.svelte';
-  import { apiFetch } from '../lib/http';
   import type { Clip } from '../lib/speech';
   import { toBase64 } from '../lib/wav';
   import Icon from './Icon.svelte';
@@ -31,7 +30,7 @@
       url = URL.createObjectURL(new Blob([s.wav as BlobPart], { type: 'audio/wav' }));
       clip = { b64: toBase64(s.wav), name, secs: s.secs };
       transcript = '';
-      if (s.cut) app.toast(`Kept the first ${Math.round(s.secs)} seconds, up to a pause.`);
+      if (s.cut) app.toast(`Kept the first ${Math.round(s.secs)} seconds, up to a pause: the most this model clones from well.`);
       await listen(s.wav);
     } catch (e) {
       error = /decod|EncodingError|Unable/i.test(String(e)) ? 'This browser could not read that file as audio.' : say(e);
@@ -42,16 +41,11 @@
 
   /** What the clip says, written by the transcription model, for the person to check. */
   async function listen(wav: Uint8Array) {
-    const model = app.stt[0];
-    if (!model) return;
+    if (!app.stt.length) return;
     busy = 'Listening to the clip…';
-    const fd = new FormData();
-    fd.append('file', new Blob([wav as BlobPart], { type: 'audio/wav' }), 'clip.wav');
-    fd.append('model', model);
     try {
-      const r = await check(await apiFetch(app.proxy('v1/audio/transcriptions'), { method: 'POST', body: fd, headers: { 'X-Keep': '0' } }));
-      const j = await r.json().catch(() => ({}));
-      if (!transcript) transcript = String(j.text ?? '').trim();
+      const text = await app.transcribeWav(wav);
+      if (!transcript) transcript = text;
     } catch (e) {
       error = `Could not transcribe the clip (${say(e)}). Type what it says.`;
     }

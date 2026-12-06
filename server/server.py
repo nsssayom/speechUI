@@ -159,6 +159,23 @@ def clean_text(v, field, limit, required=False):
     return v
 
 
+def clean_sample(raw):
+    """A clone's clip from base64 WAV, checked: the sample and its length in seconds."""
+    try:
+        sample = base64.b64decode(str(raw or ""), validate=True)
+    except ValueError:
+        raise Refused(400, "sample must be base64 audio")
+    if len(sample) > CFG["max_sample"]:
+        raise Refused(413, f"the sample is over {CFG['max_sample'] // MB} MB")
+    info = wav_info(sample)
+    if not info:
+        raise Refused(400, "the sample must be a WAV file (the app converts recordings and uploads for you)")
+    secs = info[0]
+    if not CFG["min_secs"] <= secs <= CFG["max_secs"]:
+        raise Refused(400, f"the sample is {secs:.1f} s; use {CFG['min_secs']:.0f} to {CFG['max_secs']:.0f} seconds of one person speaking")
+    return fix_wav(sample), secs
+
+
 def voice_create(uid, body):
     kind = body.get("type")
     if kind not in ("clone", "design"):
@@ -172,19 +189,7 @@ def voice_create(uid, body):
         if body.get("consent") is not True:
             raise Refused(400, "confirm that the speaker agreed to having their voice cloned (consent: true)")
         transcript = clean_text(body.get("transcript"), "transcript", 2000, required=True)
-        try:
-            sample = base64.b64decode(str(body.get("sample") or ""), validate=True)
-        except ValueError:
-            raise Refused(400, "sample must be base64 audio")
-        if len(sample) > CFG["max_sample"]:
-            raise Refused(413, f"the sample is over {CFG['max_sample'] // MB} MB")
-        info = wav_info(sample)
-        if not info:
-            raise Refused(400, "the sample must be a WAV file (the app converts recordings and uploads for you)")
-        secs = info[0]
-        if not CFG["min_secs"] <= secs <= CFG["max_secs"]:
-            raise Refused(400, f"the sample is {secs:.1f} s; use {CFG['min_secs']:.0f} to {CFG['max_secs']:.0f} seconds of one person speaking")
-        sample = fix_wav(sample)
+        sample, secs = clean_sample(body.get("sample"))
         prompt = clean_text(body.get("prompt"), "style", 1000)
     else:
         prompt = clean_text(body.get("prompt"), "description", 1000, required=True)
@@ -203,10 +208,16 @@ def voice_update(uid, vid, body):
     name = clean_text(body["name"], "name", 60, required=True) if "name" in body else r["name"]
     prompt = clean_text(body["prompt"], "description" if r["type"] == "design" else "style", 1000,
                         required=r["type"] == "design") if "prompt" in body else r["prompt"]
-    transcript = r["transcript"]
+    transcript, sample, secs = r["transcript"], r["sample"], r["secs"]
     if "transcript" in body and r["type"] == "clone":
         transcript = clean_text(body["transcript"], "transcript", 2000, required=True)
-    query("UPDATE voices SET name=?, prompt=?, transcript=? WHERE id=?", (name, prompt, transcript, vid))
+    if "sample" in body:                               # a new clip, e.g. the old one shortened: its words must come with it
+        if r["type"] != "clone":
+            raise Refused(400, "only a cloned voice has a sample")
+        if "transcript" not in body:
+            raise Refused(400, "send the transcript of the new sample with it")
+        sample, secs = clean_sample(body["sample"])
+    query("UPDATE voices SET name=?, prompt=?, transcript=?, sample=?, secs=? WHERE id=?", (name, prompt, transcript, sample, secs, vid))
     return voice_out(query("SELECT * FROM voices WHERE id=?", (vid,), one=True))
 
 
@@ -566,7 +577,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused(404, "no such voice")
             return self._json(voice_out(r))
         if method == "PATCH":
-            return self._json(voice_update(uid, vid, self._json_body()))
+            return self._json(voice_update(uid, vid, self._json_body(CFG["max_sample"] * 4 // 3 + 64 * 1024)))
         if method == "DELETE":
             if not query("SELECT 1 FROM voices WHERE id=? AND user_id=?", (vid, uid), one=True):
                 raise Refused(404, "no such voice")
