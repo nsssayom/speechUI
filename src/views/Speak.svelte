@@ -4,7 +4,7 @@
   import { check, say, sendJSON } from '../lib/api';
   import { StreamPlayer } from '../lib/audio.svelte';
   import { apiFetch } from '../lib/http';
-  import { buildRequest, canStream, curlFor, FORMATS, groupVoices, LANGUAGES, PARAMS, voiceLabel, type SavedVoice, type VoiceKind } from '../lib/speech';
+  import { buildRequest, canStream, curlFor, FORMATS, groupVoices, languagesFor, PARAMS, styleBlocked, voiceLabel, type SavedVoice, type VoiceKind } from '../lib/speech';
   import { clock } from '../lib/transcript';
   import { secs } from '../lib/util';
   import ClipInput from '../components/ClipInput.svelte';
@@ -36,8 +36,11 @@
   const request = $derived.by(() => { try { return buildRequest(f, app.limits.max_chars); } catch { return null; } });
   const code = $derived(request ? curlFor(request, app.apiBase, f.kind === 'saved' ? savedVoice : null) : '');
   const tuned = $derived(PARAMS.filter((p) => f.params[p.key] != null).length);
+  const languages = $derived(languagesFor(f.model));
+  const noStyle = $derived(styleBlocked(f));
 
   $effect(() => { if (f.model) void app.loadVoices(f.model); });
+  $effect(() => { if (f.language && !languages.some(([id]) => id === f.language)) f.language = ''; });
   onDestroy(() => { stop(); if (current) URL.revokeObjectURL(current.url); });
 
   function voiceName(): string {
@@ -52,6 +55,8 @@
     let req: Record<string, unknown>;
     try { req = buildRequest(f, app.limits.max_chars); } catch (e) { error = (e as Error).message; return; }
     error = '';
+    stop();                                       // a take still playing is not the one being made
+    if (current) { URL.revokeObjectURL(current.url); current = null; }   // nor is it shown as if it were: until this one arrives
     busy = true;
     const t0 = Date.now();
     elapsed = 0;
@@ -73,7 +78,6 @@
       } else {
         blob = await res.blob();
       }
-      if (current) URL.revokeObjectURL(current.url);
       const ms = Date.now() - t0;
       current = { url: URL.createObjectURL(blob), name: `speech.${fmt.ext}`, voice, ms, streamed: !!p, mime: blob.type || fmt.mime };
       if (app.history) await app.loadTakes();
@@ -235,7 +239,8 @@
 
     {#if f.kind !== 'describe'}
       <label class="field"><span class="label">Style <em>optional: how to say it</em></span>
-        <input class="input" bind:value={f.style} placeholder="Cheerful, a little faster" />
+        <input class="input" bind:value={f.style} placeholder={noStyle ? 'Not with this voice' : 'Cheerful, a little faster'} disabled={noStyle} />
+        {#if noStyle}<span class="muted small">This model's preset voices have a fixed delivery. To choose a style, use Describe.</span>{/if}
       </label>
     {/if}
 
@@ -248,7 +253,7 @@
       </label>
       <label class="field"><span class="label">Language</span>
         <select class="input" bind:value={f.language}>
-          {#each LANGUAGES as [id, label] (id)}<option value={id}>{label}</option>{/each}
+          {#each languages as [id, label] (id)}<option value={id}>{label}</option>{/each}
         </select>
       </label>
     </div>

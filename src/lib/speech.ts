@@ -45,6 +45,24 @@ export const LANGUAGES = [
   ['nl', 'Dutch'], ['pl', 'Polish'], ['tr', 'Turkish'], ['uk', 'Ukrainian'], ['vi', 'Vietnamese'], ['id', 'Indonesian'], ['th', 'Thai'],
 ] as const;
 
+/** What a model accepts, where it is known; any other model gets every option, and its server says what it refuses.
+ *  Ming-3.0's preset voices have a fixed delivery (it refuses a style with one), and it speaks English and Chinese, plus
+ *  Japanese, Korean, German, French and Spanish when the language is named. Other codes it ignores. */
+export interface ModelTraits { styleWithVoice: boolean; languages: readonly string[] | null }
+export function traitsOf(model: string): ModelTraits {
+  if (/ming/i.test(model)) return { styleWithVoice: false, languages: ['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es'] };
+  return { styleWithVoice: true, languages: null };
+}
+
+/** The language choices for a model: Automatic plus the ones it speaks. */
+export function languagesFor(model: string): (typeof LANGUAGES)[number][] {
+  const known = traitsOf(model).languages;
+  return LANGUAGES.filter(([id]) => !id || !known || known.includes(id));
+}
+
+/** True when a style would go with a preset voice the model will not restyle. */
+export const styleBlocked = (f: SpeechForm) => f.kind === 'builtin' && !!f.voice && !traitsOf(f.model).styleWithVoice;
+
 /** Generation settings. Unset means the model's own default; a model that has no such setting ignores it. */
 /** `start` only places the slider: nothing is sent until it is moved. */
 export const PARAMS: { key: ParamKey; label: string; min: number; max: number; step: number; start: number; hint: string }[] = [
@@ -84,14 +102,14 @@ export function buildRequest(f: SpeechForm, maxChars = 4096): Record<string, unk
   const style = f.style.trim();
   if (f.kind === 'builtin') {
     if (f.voice) r.voice = f.voice;
-    if (style) r.instructions = style;
+    if (style && !styleBlocked(f)) r.instructions = style;
   } else if (f.kind === 'saved') {
     if (!f.saved) throw new Error('Choose a saved voice.');
     r.voice = { id: f.saved };
     if (style) r.instructions = style;
   } else if (f.kind === 'describe') {
     if (!f.describe.trim()) throw new Error('Describe the voice you want.');
-    r.instructions = [f.describe.trim(), style].filter(Boolean).join(' ');
+    r.instructions = f.describe.trim();          // the description is the whole style: the Style field is not shown here
   } else {
     if (!f.clip) throw new Error('Add a clip of the voice to clone.');
     if (!f.transcript.trim()) throw new Error('Add what the clip says: the model needs it to clone the voice.');
@@ -99,7 +117,7 @@ export function buildRequest(f: SpeechForm, maxChars = 4096): Record<string, unk
     r.ref_text = f.transcript.trim();
     if (style) r.instructions = style;
   }
-  if (f.language) r.language = f.language;
+  if (f.language && languagesFor(f.model).some(([id]) => id === f.language)) r.language = f.language;
   r.response_format = f.format;
   if (f.stream && canStream(f)) r.stream = true;
   for (const p of PARAMS) {

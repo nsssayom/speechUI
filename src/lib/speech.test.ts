@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, buildRequest, curlFor, groupVoices, kindOfModel, type SavedVoice, type SpeechForm } from './speech';
+import { blankForm, buildRequest, curlFor, groupVoices, kindOfModel, languagesFor, styleBlocked, type SavedVoice, type SpeechForm } from './speech';
 
 const form = (o: Partial<SpeechForm>): SpeechForm => ({ ...blankForm(), text: 'Hi', model: 'tts', ...o });
 
@@ -16,7 +16,7 @@ describe('speech request', () => {
   it('builds each kind of voice', () => {
     expect(buildRequest(form({ voice: 'US_Emma', style: ' Calm ' }))).toEqual({ model: 'tts', input: 'Hi', voice: 'US_Emma', instructions: 'Calm', response_format: 'mp3' });
     expect(buildRequest(form({ kind: 'saved', saved: 'voice_1' })).voice).toEqual({ id: 'voice_1' });
-    expect(buildRequest(form({ kind: 'describe', describe: 'Old man.', style: 'Slowly.' })).instructions).toBe('Old man. Slowly.');
+    expect(buildRequest(form({ kind: 'describe', describe: 'Old man.', style: 'Slowly.' })).instructions).toBe('Old man.');   // Style is hidden there
     expect(buildRequest(form({ kind: 'clone', clip: { b64: 'AA', name: 'a', secs: 5 }, transcript: 'words' }))).toMatchObject({ ref_audio: 'AA', ref_text: 'words' });
   });
   it('sends only the settings that are set, and streams only WAV', () => {
@@ -44,5 +44,26 @@ describe('speech request', () => {
     expect(kindOfModel({ id: 'whisper-1' })).toBe('stt');
     expect(kindOfModel({ id: 'gpt-4o-mini-tts' })).toBe('tts');
     expect(kindOfModel({ id: 'llama-3' })).toBeNull();
+  });
+});
+
+describe('model traits', () => {
+  const ming = (o: Partial<SpeechForm>) => form({ model: 'ming-tts', ...o });
+  it('drops a remembered style that Ming would refuse with a preset voice, so a voice change still speaks', () => {
+    for (const voice of ['US_Emma', 'UK_George', '灵小安']) {
+      expect(styleBlocked(ming({ voice, style: 'Cheerful' }))).toBe(true);
+      expect(buildRequest(ming({ voice, style: 'Cheerful' }))).toEqual({ model: 'ming-tts', input: 'Hi', voice, response_format: 'mp3' });
+    }
+  });
+  it('keeps the style where Ming takes it: clones, saved voices, and other models', () => {
+    expect(buildRequest(ming({ kind: 'clone', clip: { b64: 'AA', name: 'a', secs: 5 }, transcript: 'w', style: 'Calm' })).instructions).toBe('Calm');
+    expect(buildRequest(ming({ kind: 'saved', saved: 'voice_1', style: 'Calm' })).instructions).toBe('Calm');
+    expect(buildRequest(form({ voice: 'af_heart', style: 'Calm' })).instructions).toBe('Calm');
+  });
+  it('offers only the languages a known model speaks, and sends no other', () => {
+    expect(languagesFor('ming-tts').map(([id]) => id)).toEqual(['', 'en', 'zh', 'ja', 'ko', 'de', 'fr', 'es']);
+    expect(languagesFor('kokoro').length).toBeGreaterThan(8);
+    expect('language' in buildRequest(ming({ voice: 'US_Emma', language: 'bn' }))).toBe(false);
+    expect(buildRequest(ming({ voice: 'US_Emma', language: 'ja' })).language).toBe('ja');
   });
 });

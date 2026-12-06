@@ -3,7 +3,7 @@
   import { app } from '../lib/app.svelte';
   import { check, say, sendJSON } from '../lib/api';
   import { apiFetch } from '../lib/http';
-  import { LANGUAGES, type Clip, type SavedVoice } from '../lib/speech';
+  import { LANGUAGES, languagesFor, type Clip, type SavedVoice } from '../lib/speech';
   import { ago } from '../lib/util';
   import ClipInput from '../components/ClipInput.svelte';
   import Icon from '../components/Icon.svelte';
@@ -136,7 +136,7 @@
 
       <label class="field lang"><span class="label">Language <em>optional</em></span>
         <select class="input" bind:value={draft.language}>
-          {#each LANGUAGES as [id, label] (id)}<option value={id}>{label}</option>{/each}
+          {#each languagesFor(app.form.model) as [id, label] (id)}<option value={id}>{label}</option>{/each}
         </select>
       </label>
 

@@ -127,17 +127,22 @@ class App {
     }
   }
 
+  /** The model's built-in voices. Only an answer is kept: a failed ask is tried again next time, and nothing is asked before
+   *  the endpoint is known (a view asks on mount, before `init` has picked it). An answer for an endpoint left meanwhile is dropped. */
   async loadVoices(model: string): Promise<string[]> {
     if (this.voices[model]) return this.voices[model];
-    let list: string[] = [];
+    const endpoint = this.endpoint;
+    if (!endpoint || !model) return [];
+    let list: string[];
     try {
       const r = await getJSON<{ voices?: unknown[]; data?: unknown[] }>(this.proxy(`v1/audio/voices?model=${encodeURIComponent(model)}`));
       list = ((r.voices ?? r.data ?? []) as unknown[])
         .map((v) => (typeof v === 'string' ? v : (v as { id?: string; name?: string })?.id ?? (v as { name?: string })?.name ?? ''))
         .filter(Boolean);
     } catch {
-      /* a server without a voices list: the voice is typed instead */
+      return [];                                   // a server without a voices list: the voice is typed instead
     }
+    if (endpoint !== this.endpoint) return list;
     this.voices = { ...this.voices, [model]: list };
     if (model === this.form.model && list.length && !list.includes(this.form.voice)) this.form.voice = list[0];
     return list;
