@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, buildRequest, curlFor, groupVoices, kindOfModel, languagesFor, styleBlocked, type SavedVoice, type SpeechForm } from './speech';
+import { blankForm, buildRequest, curlFor, groupVoices, kindOfModel, heardLanguagesFor, languagesFor, styleBlocked, type SavedVoice, type SpeechForm } from './speech';
 
 const form = (o: Partial<SpeechForm>): SpeechForm => ({ ...blankForm(), text: 'Hi', model: 'tts', ...o });
 
@@ -65,5 +65,18 @@ describe('model traits', () => {
     expect(languagesFor('kokoro').length).toBeGreaterThan(8);
     expect('language' in buildRequest(ming({ voice: 'US_Emma', language: 'bn' }))).toBe(false);
     expect(buildRequest(ming({ voice: 'US_Emma', language: 'ja' })).language).toBe('ja');
+  });
+});
+
+describe('transcription languages', () => {
+  it('lists the 30 Qwen3-ASR languages by the names it matches, and no others', () => {
+    const l = heardLanguagesFor('qwen3-asr');
+    expect(l.length).toBe(31);
+    expect(l[0]).toEqual(['', 'Automatic']);
+    expect(l.map(([id]) => id)).toContain('Cantonese');
+    expect(l.some(([, n]) => /bengali|bangla/i.test(n))).toBe(false);
+  });
+  it('keeps the general list for a model it does not know', () => {
+    expect(heardLanguagesFor('whisper-large-v3').map(([id]) => id)).toContain('bn');
   });
 });

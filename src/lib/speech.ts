@@ -60,6 +60,18 @@ export function languagesFor(model: string): (typeof LANGUAGES)[number][] {
   return LANGUAGES.filter(([id]) => !id || !known || known.includes(id));
 }
 
+/** Qwen3-ASR's languages, from its config (support_languages). It matches the language by these names; a code it does not know
+ *  reaches it as is, so for this model the name is sent. */
+const QWEN3_ASR = ['English', 'Arabic', 'Cantonese', 'Chinese', 'Czech', 'Danish', 'Dutch', 'Filipino', 'Finnish', 'French', 'German', 'Greek',
+  'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Macedonian', 'Malay', 'Persian', 'Polish', 'Portuguese', 'Romanian',
+  'Russian', 'Spanish', 'Swedish', 'Thai', 'Turkish', 'Vietnamese'] as const;
+
+/** The language choices for transcribing with a model, as [value sent, label]: the first is "detect it". */
+export function heardLanguagesFor(model: string): (readonly [string, string])[] {
+  if (/qwen3[-_]?asr/i.test(model)) return [['', 'Automatic'], ...QWEN3_ASR.map((n) => [n, n] as const)];
+  return [...LANGUAGES];
+}
+
 /** True when a style would go with a preset voice the model will not restyle. */
 export const styleBlocked = (f: SpeechForm) => f.kind === 'builtin' && !!f.voice && !traitsOf(f.model).styleWithVoice;
 

@@ -4,7 +4,7 @@
   import { check, getJSON, say, sendJSON } from '../lib/api';
   import { Recorder } from '../lib/audio.svelte';
   import { apiFetch } from '../lib/http';
-  import { LANGUAGES } from '../lib/speech';
+  import { heardLanguagesFor } from '../lib/speech';
   import { clock, EXPORTS, exportAs, readResult, type ExportId, type Transcription } from '../lib/transcript';
   import { ago, bytes, copyText, saveFile, secs } from '../lib/util';
   import CodeView from '../components/CodeView.svelte';
@@ -15,6 +15,9 @@
     { id: 'srt', label: 'SRT' }, { id: 'vtt', label: 'WebVTT' },
   ];
   const t = app.tform;
+  const languages = $derived(heardLanguagesFor(t.model));
+  // a remembered choice the model does not know (or an old code for a model that takes names) goes back to detecting it
+  $effect(() => { if (t.language && !languages.some(([id]) => id === t.language)) t.language = ''; });
   const rec = new Recorder();
 
   let file = $state<{ blob: Blob; name: string; url: string } | null>(null);
@@ -198,7 +201,7 @@
       </label>
       <label class="field"><span class="label">Language</span>
         <select class="input" bind:value={t.language}>
-          {#each LANGUAGES as [id, label] (id)}<option value={id}>{id ? label : 'Detect it'}</option>{/each}
+          {#each languages as [id, label] (id)}<option value={id}>{id ? label : 'Detect it'}</option>{/each}
         </select>
       </label>
       <label class="field"><span class="label">Ask for</span>
