@@ -31,7 +31,7 @@
       url = URL.createObjectURL(new Blob([s.wav as BlobPart], { type: 'audio/wav' }));
       clip = { b64: toBase64(s.wav), name, secs: s.secs };
       transcript = '';
-      if (s.cut) app.toast(`Kept the first ${maxSecs} seconds.`);
+      if (s.cut) app.toast(`Kept the first ${Math.round(s.secs)} seconds, up to a pause.`);
       await listen(s.wav);
     } catch (e) {
       error = /decod|EncodingError|Unable/i.test(String(e)) ? 'This browser could not read that file as audio.' : say(e);

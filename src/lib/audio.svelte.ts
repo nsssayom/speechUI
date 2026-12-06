@@ -37,12 +37,25 @@ export function trimSilence(s: Float32Array, rate: number, threshold = 0.01, mar
   return s.subarray(Math.max(0, a - pad), Math.min(s.length, b + win + pad));
 }
 
-/** A clip ready to clone from: mono 24 kHz WAV, quiet ends removed, at most `maxSecs` long. */
+/** Where to end a clip that is too long: the quietest moment in its last `look` seconds before `maxSecs`, so a word is not cut. */
+export function cutPoint(s: Float32Array, rate: number, maxSecs: number, look = 2.5): number {
+  const end = Math.min(s.length, Math.floor(maxSecs * rate));
+  const win = Math.round(rate * 0.04);
+  let best = end, quiet = Infinity;
+  for (let i = Math.max(0, end - Math.round(look * rate)); i + win <= end; i += Math.round(win / 2)) {
+    let sum = 0;
+    for (let k = i; k < i + win; k++) sum += s[k] * s[k];
+    if (sum < quiet) { quiet = sum; best = i + Math.round(win / 2); }
+  }
+  return best;
+}
+
+/** A clip ready to clone from: mono 24 kHz WAV, quiet ends removed, at most `maxSecs` long (ended at a pause). */
 export async function cloneSample(blob: Blob, maxSecs = 30): Promise<{ wav: Uint8Array; secs: number; cut: boolean }> {
   const rate = 24000;
   const s = trimSilence(await decodeMono(blob, rate), rate);
   const cut = s.length > maxSecs * rate;
-  const kept = cut ? s.subarray(0, maxSecs * rate) : s;
+  const kept = cut ? trimSilence(s.subarray(0, cutPoint(s, rate, maxSecs)), rate) : s;
   return { wav: encodeWav(kept, rate), secs: kept.length / rate, cut };
 }
 
